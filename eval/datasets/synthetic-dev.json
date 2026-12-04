@@ -1,0 +1,22 @@
+{
+  "name": "synthetic-dev-v1",
+  "synthetic": true,
+  "description": "SYNTHETIC development dataset. Fictional companies on the reserved .example domain with made-up reference values. Use it to exercise the evaluation pipeline only. Never report results from it as real-world performance.",
+  "tasks": [
+    { "id": "syn-01", "company": "Lantern Hall Events", "website": "lanternhall.example", "reference": { "name": "Lantern Hall Events", "domain": "lanternhall.example", "industry": "Events services", "location": "San Jose, California", "employees": { "min": 30, "max": 60 }, "funding": { "stage": null } }, "manualMinutes": 22 },
+    { "id": "syn-02", "company": "Tablegrid", "website": "tablegrid.example", "reference": { "name": "Tablegrid", "domain": "tablegrid.example", "industry": "Computer software", "location": "Austin, Texas", "employees": { "min": 100, "max": 150 }, "funding": { "stage": "Series A" } }, "manualMinutes": 30 },
+    { "id": "syn-03", "company": "Bay Crescent Hotel Group", "website": "baycrescent.example", "reference": { "name": "Bay Crescent Hotel Group", "domain": "baycrescent.example", "industry": "Hospitality", "location": "San Francisco, California", "employees": { "min": 500, "max": 800 }, "funding": { "stage": "Private Equity" } }, "manualMinutes": 35 },
+    { "id": "syn-04", "company": "RSVPly", "website": "rsvply.example", "reference": { "name": "RSVPly", "domain": "rsvply.example", "industry": "Computer software", "location": "Denver, Colorado", "employees": { "min": 15, "max": 30 }, "funding": { "stage": "Seed" } }, "manualMinutes": 18 },
+    { "id": "syn-05", "company": "Willow Creek Estate", "website": "willowcreek.example", "reference": { "name": "Willow Creek Estate", "domain": "willowcreek.example", "industry": "Events services", "location": "Napa, California", "employees": { "min": 25, "max": 50 }, "funding": { "stage": null } }, "manualMinutes": 20 },
+    { "id": "syn-06", "company": "Ticketvine", "website": "ticketvine.example", "reference": { "name": "Ticketvine", "domain": "ticketvine.example", "industry": "Computer software", "location": "Toronto, Ontario", "employees": { "min": 450, "max": 650 }, "funding": { "stage": "Series B" } }, "manualMinutes": 40 }
+  ],
+  "simulatedOutputs": {
+    "_note": "SIMULATED research outputs for development of the evaluation UI. Hand-written, not produced by a model.",
+    "syn-01": { "company": { "name": "Lantern Hall Events", "segment": "Events services", "location": "San Jose, CA", "size_signal": "About 40 staff" }, "claims": [{ "id": "C1", "type": "fact", "text": "Hosts weddings up to 400 guests", "status": "verified", "evidence": [{ "source": "W1", "quote": "weddings up to 400 guests", "matched": true }] }], "coverage": 72, "fit": 81, "researchSeconds": 64, "costUsd": null },
+    "syn-02": { "company": { "name": "Tablegrid", "segment": "Restaurant software", "location": "Austin, TX", "size_signal": "120 employees" }, "claims": [{ "id": "C1", "type": "fact", "text": "Raised a Series A in 2026", "status": "verified", "evidence": [{ "source": "N1", "quote": "Series A", "matched": true }] }, { "id": "C2", "type": "fact", "text": "Uses Salesforce", "status": "inference", "evidence": [{ "source": "W1", "quote": "Salesforce partner", "matched": false }] }], "coverage": 58, "fit": 44, "researchSeconds": 71, "costUsd": null },
+    "syn-03": { "company": { "name": "Bay Crescent", "segment": "Hotels", "location": "San Francisco, CA", "size_signal": "" }, "claims": [], "coverage": 30, "fit": null, "researchSeconds": 55, "costUsd": null },
+    "syn-04": { "company": { "name": "RSVPly", "segment": "Software", "location": "Boulder, CO", "size_signal": "22 people" }, "claims": [{ "id": "C1", "type": "fact", "text": "Seed round of $2.5M", "status": "verified", "evidence": [{ "source": "N1", "quote": "seed round", "matched": true }] }], "coverage": 66, "fit": 52, "researchSeconds": 49, "costUsd": null },
+    "syn-05": { "failure": "timeout", "researchSeconds": 90 },
+    "syn-06": { "company": { "name": "Ticketvine", "segment": "Ticketing software", "location": "Toronto, ON", "size_signal": "540 employees" }, "claims": [{ "id": "C1", "type": "fact", "text": "Raised a Series B", "status": "verified", "evidence": [{ "source": "N1", "quote": "Series B", "matched": true }] }], "coverage": 70, "fit": 38, "researchSeconds": 83, "costUsd": null }
+  }
+}

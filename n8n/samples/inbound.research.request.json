@@ -1,0 +1,8 @@
+{
+  "type": "research.request",
+  "data": {
+    "company": "Example Venue Co",
+    "website": "example.com",
+    "notes": "Optional notes"
+  }
+}

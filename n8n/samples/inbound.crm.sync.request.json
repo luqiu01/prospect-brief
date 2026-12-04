@@ -1,0 +1,7 @@
+{
+  "type": "crm.sync.request",
+  "data": {
+    "companyId": "acc_example",
+    "approvedBy": "Sam Rivera"
+  }
+}

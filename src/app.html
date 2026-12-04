@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prospect Brief</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..800&display=swap" rel="stylesheet">
+<style>
+/*__STYLES__*/
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="var(--acc)"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="12" cy="12" r="2.2" fill="#fff"/></svg>Prospect Brief</div>
+    <a class="btn newbtn" href="#new" id="newBtn"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>New account</a>
+    <nav class="nav" id="nav" aria-label="Main"></nav>
+    <div class="engine"><span><i class="dot" id="engDot"></i><span id="engText">Connecting…</span></span><span id="storeText"></span></div>
+  </aside>
+  <main id="main" aria-live="polite"></main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+/*__PROMPT_JS__*/
+
+/* ---------- basics ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const D = 86400000;
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+const hash32 = (s) => { let h = 2166136261; for (const c of String(s)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+const day0 = (t) => { const d = new Date(t); d.setHours(9, 0, 0, 0); return d.getTime(); };
+const fmtDay = (t) => new Date(t).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+const local = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+};
+function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("on"), 1600); }
+
+const IC = {
+  overview: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>',
+  sequences: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5h9M3 10h12M3 15h7"/><path d="M15 13l2 2-2 2"/></svg>',
+  analytics: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 17V9M8 17V4M13 17v-6M18 17H2"/></svg>',
+  usage: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/></svg>',
+  evaluation: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3.5h12v13H4z"/><path d="M7 8l2 2 4-4M7 13h6"/></svg>',
+  integrations: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 3v4M13 3v4M5 7h10v3a5 5 0 01-10 0V7zM10 15v2"/></svg>',
+  settings: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="2.5"/><path d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M4.7 15.3l1.4-1.4M13.9 6.1l1.4-1.4"/></svg>',
+  email: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><rect x="2.5" y="4.5" width="15" height="11" rx="2"/><path d="M3 6.2l7 5 7-5"/></svg>',
+  linkedin: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8" cy="7" r="3"/><path d="M2.5 16.5c.8-3 3-4.6 5.5-4.6s4.7 1.6 5.5 4.6M15.5 5.5v5M13 8h5"/></svg>',
+  call: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M5.2 2.8h2.6l1.4 3.8-1.9 1.2a9 9 0 004.4 4.4l1.2-1.9 3.8 1.4v2.6a1.9 1.9 0 01-2 1.9A13.6 13.6 0 013.3 4.8a1.9 1.9 0 011.9-2z"/></svg>',
+  check: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 10.5l3.5 3.5 7.5-8"/></svg>',
+  discover: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.5"/><path d="M12.5 12.5l4.5 4.5M6.5 8.5h4M8.5 6.5v4"/></svg>',
+  contacts: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7.5" cy="7" r="3"/><path d="M2 16.5c.7-2.8 2.9-4.3 5.5-4.3s4.8 1.5 5.5 4.3"/><circle cx="14" cy="6.5" r="2.3"/><path d="M14.5 11.3c1.9.3 3.2 1.6 3.6 3.7"/></svg>',
+  accounts: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M7 5h10M7 10h10M7 15h10"/><circle cx="3.5" cy="5" r="1"/><circle cx="3.5" cy="10" r="1"/><circle cx="3.5" cy="15" r="1"/></svg>',
+  pipeline: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="3" width="4" height="14" rx="1"/><rect x="8" y="3" width="4" height="9" rx="1"/><rect x="13.5" y="3" width="4" height="5" rx="1"/></svg>',
+  import: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13V3M6 7l4-4 4 4M3 13v2.5A1.5 1.5 0 004.5 17h11a1.5 1.5 0 001.5-1.5V13"/></svg>',
+  playbook: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 3.5h9.5a2 2 0 012 2v11H6a2 2 0 01-2-2v-11z"/><path d="M4 14.5a2 2 0 012-2h9.5M8 7h4"/></svg>',
+};
+const MONO = ["#2448ff", "#0f766e", "#b45309", "#be185d", "#4d7c0f", "#6d28d9", "#0369a1", "#9f1239"];
+const mono = (name, size = 40) => { const w = String(name || "?").replace(/[^A-Za-z0-9 ]/g, "").split(/\s+/).filter(Boolean); const t = ((w[0] || "?")[0] + (w[1] ? w[1][0] : "")).toUpperCase(); return `<span class="mono" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.38)}px;background:${MONO[hash32(name) % MONO.length]}" aria-hidden="true">${esc(t)}</span>`; };
+
+/* ---------- sample data (fictional venues; never saved) ---------- */
+const NOW = Date.now();
+const GOLDEN_BRIEF = {
+  company: { name: "Golden Orchid Banquet Hall", website: "goldenorchid.example.com", one_liner: "Family-run Cantonese banquet restaurant. Weddings, birthday banquets and association galas.", segment: "Restaurant with banquet rooms", size_signal: "2 rooms, 420 and 180 seats", location: "San Jose, CA" },
+  read: "Work this one now. They seat 300-plus guest banquets most weekends, and the new Jade Room means two seating charts a night for the same small team. Start with Grace, the banquet manager. The owner signs.",
+  scorecard: [
+    { criterion: "Seated events per month", score: 5, evidence: "Events page lists weddings Fri to Sun plus midweek association dinners. Roughly 12 a month.", source: "website" },
+    { criterion: "Typical guest count", score: 5, evidence: "Packages start at 20 tables of 10. Main room seats 420.", source: "website" },
+    { criterion: "Who does seating today", score: 4, evidence: "Package page says the team arranges seating. No tool mentioned.", source: "website" },
+    { criterion: "Team stretch", score: 4, evidence: "Hiring an event coordinator since November.", source: "notes" },
+    { criterion: "Budget signal", score: 3, evidence: "$68 to $98 per guest. No other event software visible.", source: "website" },
+    { criterion: "Timing", score: 5, evidence: "Lunar New Year packages on sale. Peak starts late January.", source: "website" },
+  ],
+  signals: [
+    { when: "Jan 2027", signal: "Lunar New Year banquet packages on sale", source: "website", why: "Their busiest stretch is about 8 weeks out. Fix seating before it, not during." },
+    { when: "Nov 2026", signal: "Job post for an event coordinator", source: "notes", why: "A new hire needs a seating process that isn't in the owner's head." },
+    { when: "Spring 2026", signal: "Opened a second room, the Jade Room (180 seats)", source: "website", why: "Two banquets on one night means two charts and twice the late changes." },
+  ],
+  pains: [
+    { pain: "Seating 30 to 40 tables by hand for each banquet", evidence: "Assigned seating comes with every package. Nothing on the site about how it's done.", confidence: "high" },
+    { pain: "Late guest changes mean redoing the floor plan and reprinting cards", evidence: "Common at big family banquets. Ask Grace how often it happens.", confidence: "medium" },
+    { pain: "Owner is the bottleneck on seating calls", evidence: "Family-run. Owner shows up in most event photos on the About page.", confidence: "low" },
+  ],
+  risks: ["Couples who hire planners may bring a finished chart", "Independent restaurant, so a monthly fee gets a hard look", "Owner may prefer paper because it's what the staff knows"],
+  committee: [
+    { role: "Champion", title: "Banquet manager", name: "Grace Lin", cares_about: "Getting out before midnight on Saturdays. Fewer complaints about tables.", approach: "Lead with late changes. Offer to seat one of her past events for free." },
+    { role: "Economic buyer", title: "Owner or GM", name: "", cares_about: "Staff hours, reviews from families, repeat bookings.", approach: "Don't start here. Let Grace bring you in with a before and after." },
+    { role: "User", title: "New event coordinator (hiring)", name: "", cares_about: "Not being the one who put the wrong aunt at the wrong table.", approach: "Pitch it as day-one onboarding. Seating becomes their first job, not their scariest." },
+    { role: "Blocker", title: "Outside wedding planners", name: "", cares_about: "Owning the couple's experience.", approach: "Position it as the venue's tool. Planners can still send their list." },
+  ],
+  openers: [
+    "With the Jade Room open, you're probably building two seating charts on the same Saturday now.",
+    "Most banquet managers I talk to spend a full evening on seating for a 40-table wedding, then redo it when someone cancels.",
+    "Lunar New Year packages are up on your site, so January's gala lists are probably already coming in.",
+  ],
+  sequence: [
+    { day: 1, channel: "email", purpose: "Open with the new room", subject: "seating for the jade room", body: "Hi Grace,\n\nWith the Jade Room open, you're probably building two seating charts on the same Saturday now.\n\nSeatwise takes a guest list and a few rules (families together, VIP table, kids near the front) and gives you a finished chart in a few minutes. When someone cancels at 10pm, you re-seat in one click instead of starting over.\n\nWorth 15 minutes? Send me one past guest list and I'll seat it live.\n\nLu" },
+    { day: 1, channel: "linkedin", purpose: "Connect, no pitch", subject: "", body: "Hi Grace, I work with banquet venues around San Jose on seating. Saw the Jade Room opened this year. Would be good to be connected." },
+    { day: 3, channel: "call", purpose: "Two minutes on how seating works today", subject: "", body: "Mention the second room, then ask one thing: who builds the seating chart for a 400-person wedding right now, and how long does it take? If she answers, ask what happens when the list changes the day before." },
+    { day: 5, channel: "email", purpose: "New angle: peak season", subject: "lunar new year lists", body: "Hi Grace,\n\nYour Lunar New Year packages are up, so January lists are probably arriving.\n\nGala nights are usually the worst for seating because the list keeps moving until the day of. That's the exact case Seatwise was built for.\n\nOpen to a short look before peak?\n\nLu" },
+    { day: 8, channel: "linkedin", purpose: "Tie to the new hire", subject: "", body: "Grace, one thought. When your new coordinator starts, seating could be the first thing they own on their own. Happy to show you how in 15 minutes." },
+    { day: 12, channel: "email", purpose: "Close the loop", subject: "closing the loop", body: "Hi Grace,\n\nI'll stop here. If seating ever eats a Saturday, reply with a guest list and I'll send back a finished chart. No call needed.\n\nLu" },
+  ],
+  call: {
+    opener: "Hi Grace, it's Lu from Seatwise. This is a cold call, so I'll be quick. Can I take 30 seconds and you tell me if it's worth more? I work with banquet venues that seat 300-plus guests, and with the Jade Room open I was curious who's building the seating charts now.",
+    voicemail: "Hi Grace, Lu from Seatwise. I help banquet venues get seating charts done in minutes instead of hours. With the Jade Room open I figured it might matter. I'll send you a short email with the details.",
+    discovery: [
+      { area: "Pain", question: "Walk me through your last big wedding. From the final guest list to printed table cards, what happened?" },
+      { area: "Metrics", question: "Roughly how many hours did that take, and whose hours were they?" },
+      { area: "Pain", question: "What happens when the list changes the day before?" },
+      { area: "Decision process", question: "If you wanted to try something new for seating, who else would weigh in?" },
+      { area: "Economic buyer", question: "Does the owner sign off on software, or is that your call under a certain amount?" },
+      { area: "Decision criteria", question: "What would a tool have to get right before you'd trust it on a 400-guest night?" },
+      { area: "Champion", question: "If this worked on one event, would you be the one to show it to the owner?" },
+    ],
+    objections: [
+      { objection: "We do it in Excel and it's fine.", response: "Most venues do. How long did the last big one take? If it's under an hour, I'm probably not worth your time." },
+      { objection: "The couples or their planners handle seating.", response: "For some weddings, sure. What about the association dinners and birthday banquets where you get a raw list?" },
+      { objection: "Just send me some info.", response: "Happy to. So I send the right thing, is the bigger headache the first chart or the late changes?" },
+    ],
+  },
+  next_step: "Call Grace Tuesday between 2 and 4pm, after lunch service and before dinner prep.",
+  unknowns: ["Do planners hand them finished charts for weddings?", "Who approves software spend, Grace or the owner?", "Any tool in place now, even a free one?"],
+};
+// Sample assessments (fictional, labeled as sample data) so the scorecard has something to show.
+const LV = (fit, i) => { const x = fit - [0, 8, -6, 12, -10, 4][i % 6]; return x >= 78 ? "strong" : x >= 60 ? "partial" : x >= 40 ? "weak" : x >= 25 ? "no_match" : "unknown"; };
+const L = (fit, one, pain, title, opener, subject, signals = []) => ({ one_liner: one, pain_hypothesis: pain, target_title: title, opener, subject,
+  assessments: DEFAULT_PROFILE.criteria.map((c, i) => ({ criterion: c.name, assessment: LV(fit, i), evidenceType: i % 3 === 2 ? "inference" : "source", rationale: "Sample data" })),
+  signals, criteriaSig: criteriaSignature(DEFAULT_PROFILE.criteria) });
+const SAMPLES = [
+  { id: "s1", company: "Golden Orchid Banquet Hall", website: "goldenorchid.example.com", contactName: "Grace Lin", contactTitle: "Banquet Manager", contactEmail: "grace@goldenorchid.example.com", notes: "Saw an Indeed post for an event coordinator in November.", stage: "In sequence", variant: "A", brief: GOLDEN_BRIEF, sources: [], fetched: [], researchedAt: NOW - 4 * D, seqStart: day0(NOW - 3 * D), done: { 0: NOW - 3 * D, 1: NOW - 3 * D } },
+  { id: "s2", company: "Peninsula Grand Hotel", website: "peninsulagrand.example.com", contactName: "Daniel Ortiz", contactTitle: "Catering Sales Manager", stage: "Meeting", variant: "A", light: L(81, "Hotel with a 600-seat ballroom. Weddings and corporate dinners.", "Re-seating big corporate dinners when headcounts change late", "Catering sales manager", "Your ballroom page says 600 seated, which is a lot of place cards when a client adds a table the night before.", "600 seat nights", [{ type: "expansion", signal: "Ballroom renovation announced", when: new Date(Date.now() - 40 * 864e5).toISOString().slice(0, 7), observed: true, evidenceType: "source" }]), seqStart: day0(NOW - 12 * D), replied: true, meeting: true },
+  { id: "s3", company: "Lotus Events & Planning", website: "lotusevents.example.com", contactName: "Jenny Wu", contactTitle: "Lead Planner", stage: "Replied", variant: "A", light: L(74, "Planner for Chinese-American weddings in the South Bay.", "Building seating charts across many family branches", "Lead planner", "Your last three weddings on Instagram were all 300-plus guests at banquet halls.", "big family weddings"), seqStart: day0(NOW - 9 * D), replied: true },
+  { id: "s4", company: "Bayview Garden Estate", website: "bayviewgarden.example.com", contactName: "Marco Ruiz", contactTitle: "Venue Director", stage: "In sequence", variant: "B", light: L(68, "Garden wedding venue. Seated dinners up to 150.", "Seating changes after RSVPs close", "Venue director", "Your FAQ says final headcount is due 10 days out, which is usually when the seating chart starts changing.", "final headcount"), seqStart: day0(NOW - 6 * D) },
+  { id: "s5", company: "Mission Hills Country Club", website: "missionhills.example.com", contactName: "Priya Shah", contactTitle: "Private Events Director", stage: "In sequence", variant: "B", light: L(63, "Private club. Member galas, weddings, golf banquets.", "Member seating politics at annual galas", "Private events director", "Member gala season usually means seating requests from people who all expect the front table.", "gala seating"), seqStart: day0(NOW - 5 * D) },
+  { id: "s6", company: "Harbor Light Event Center", website: "harborlight.example.com", contactName: "Tom Becker", contactTitle: "General Manager", stage: "In sequence", variant: "A", light: L(57, "Event center for quinceañeras, weddings and fundraisers.", "Staff time on weekend seating", "General manager", "Three event types on your calendar each weekend means three very different seating plans.", "weekend seating"), seqStart: day0(NOW - 4 * D) },
+  { id: "s7", company: "Saratoga Community Hall", website: "saratogahall.example.com", stage: "New", variant: "B", light: L(52, "City-run hall rented for parties and meetings.", "Renters do their own seating, so pain may be low", "Facilities coordinator", "Most rentals at the hall look like parties of 80 to 120.", "hall rentals") },
+  { id: "s8", company: "Sunrise Pho Cafe", website: "sunrisepho.example.com", stage: "Not now", variant: "A", light: L(18, "Counter-service noodle shop. No event space.", "No seated events", "Owner", "", "") },
+].map((a) => Object.assign({ sample: true, created: NOW - 14 * D, updated: NOW - 2 * D, done: {}, sources: [], fetched: [], notes: "", log: "" }, a));
+
+/* ---------- state ---------- */
+const S = {
+  mode: "static", sample: null, server: null, store: "local", db: null, uid: null,
+  playbooks: local.get("pb2.playbooks", null),
+  activePb: local.get("pb2.activePb", null),
+  accounts: local.get("pb2.accounts", []),
+  prefs: Object.assign({ hideSamples: false }, local.get("pb2.prefs", {})),
+  route: { v: "accounts", id: null, tab: "brief" },
+  filt: { q: "", tier: "All", stage: "All", rec: "All", pb: "All" },
+  busy: {}, imp: { headers: [], rows: [], map: {}, results: [], running: false, ctl: null },
+};
+const access = () => local.get("pb2.access", "");
+// Playbooks: the original single profile becomes the Seatwise example playbook.
+if (!Array.isArray(S.playbooks) || !S.playbooks.length) { S.playbooks = [seatwisePlaybook(Object.assign(clone(DEFAULT_PROFILE), local.get("pb2.profile", {})))]; S.activePb = S.playbooks[0].id; }
+if (!S.playbooks.some((p) => p.id === S.activePb)) S.activePb = S.playbooks[0].id;
+const PB = () => S.playbooks.find((p) => p.id === S.activePb) || S.playbooks[0];
+const pbOf = (a) => (a && a.playbookId && S.playbooks.find((p) => p.id === a.playbookId)) || PB();
+Object.defineProperty(S, "profile", { get: PB });
+const showSamples = () => !S.prefs.hideSamples && !S.accounts.length;
+const all = () => S.accounts.concat(showSamples() ? SAMPLES : []);
+const byId = (id) => all().find((a) => a.id === id);
+const contacted = (a) => Boolean(a.seqStart) || ["Replied", "Meeting"].includes(a.stage);
+const repliedOf = (a) => Boolean(a.replied) || ["Replied", "Meeting"].includes(a.stage);
+const meetingOf = (a) => Boolean(a.meeting) || a.stage === "Meeting";
+
+/* ---------- storage: Claude account (db) or this browser ---------- */
+const writes = new Map();
+function persist(a) {
+  if (a.sample || S.demoMode) return;
+  a.updated = Date.now();
+  // Stage history: record each change with a timestamp (feeds time-in-stage and conversion metrics).
+  const h = (a.stageHistory = a.stageHistory || []);
+  if (!h.length || h[h.length - 1].to !== a.stage) h.push({ from: h.length ? h[h.length - 1].to : null, to: a.stage, at: a.updated });
+  if (h.length > 100) h.splice(0, h.length - 100);
+  if (a.replied && !a.repliedAt) a.repliedAt = a.updated;
+  if (a.meeting && !a.meetingAt) a.meetingAt = a.updated;
+  if (S.store === "server") { serverSave(a); return; }
+  local.set("pb2.accounts", S.accounts);
+  if (S.store !== "db") return;
+  const prev = writes.get(a.id) || Promise.resolve();
+  const p = prev.then(() => S.db.doc(`data/users/${S.uid}/profile`).collection("accounts").doc(a.id).set(clone(a))).catch(() => toast("Couldn't save to your Claude account. Kept in this browser."));
+  writes.set(a.id, p);
+}
+function unpersist(id) {
+  if (S.demoMode) return;
+  if (S.store === "server") { serverDelete(id); return; }
+  local.set("pb2.accounts", S.accounts);
+  if (S.store === "db") S.db.doc(`data/users/${S.uid}/profile`).collection("accounts").doc(id).delete().catch(() => {});
+}
+const savePrefs = () => local.set("pb2.prefs", S.prefs);
+function addAccount(a) {
+  a = Object.assign({ id: uid(), created: Date.now(), updated: Date.now(), stage: "New", playbookId: PB().id, variant: hash32(a.company + (a.website || "")) % 2 ? "A" : "B", done: {}, sources: [], fetched: [], notes: "", log: "" }, a);
+  S.accounts.unshift(a);
+  persist(a);
+  return a;
+}
+
+/* ---------- routing ---------- */
+function parseHash() {
+  const h = (location.hash || "").slice(1);
+  const m = h.match(/^acct-([a-z0-9]+)(?:-(brief|score|people|sequence|outreach|call|sources|notes))?$/);
+  if (m) return { v: "account", id: m[1], tab: m[2] || "brief" };
+  return { v: Object.keys(VIEWS()).includes(h) ? h : "overview" };
+}
+const go = (h) => { if (location.hash.slice(1) === h) render(); else location.hash = h; };
+window.addEventListener("hashchange", () => { S.route = parseHash(); render(); window.scrollTo(0, 0); });
+
+/* ---------- shared bits ---------- */
+function ring(score, size = 104) {
+  const r = 42, c = 2 * Math.PI * r, v = score == null ? 0 : score, t = tierOf(score);
+  const col = t === "A" ? "var(--acc)" : t === "B" ? "var(--tB)" : "var(--tC)";
+  return `<svg viewBox="0 0 104 104" width="${size}" height="${size}" role="img" aria-label="Fit ${score ?? "unknown"} of 100"><circle cx="52" cy="52" r="${r}" fill="none" stroke="var(--soft)" stroke-width="9"/><circle cx="52" cy="52" r="${r}" fill="none" stroke="${col}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(c * v) / 100} ${c}" transform="rotate(-90 52 52)"/><text x="52" y="50" text-anchor="middle" font-size="30" font-weight="800" fill="var(--ink)" font-family="Geist,system-ui,sans-serif" letter-spacing="-1">${score ?? "–"}</text><text x="52" y="70" text-anchor="middle" font-size="12" font-weight="600" fill="var(--mute)" font-family="Geist,system-ui,sans-serif">${t ? "Tier " + t : "not scored"}</text></svg>`;
+}
+const tierChip = (s) => { const t = tierOf(s); return t ? `<span class="tier ${t}">${t}</span>` : ""; };
+const stageCls = (s) => "stage s" + Math.min(4, STAGES.indexOf(s) < 0 ? 0 : [0, 1, 2, 3, 4, 4, 0][STAGES.indexOf(s)]);
+const copyBtn = (text, label = "Copy") => `<button type="button" class="btn sec sm" data-copy="${esc(text)}">${label}</button>`;
+
+function nextTouch(a) {
+  if (!a.seqStart || !a.brief || ["Replied", "Meeting", "Opportunity", "Not now"].includes(a.stage)) return null;
+  const seq = a.brief.sequence;
+  for (let i = 0; i < seq.length; i++) if (!(a.done || {})[i]) return { i, step: seq[i], due: a.seqStart + (seq[i].day - 1) * D };
+  return null;
+}
+function dueText(t) {
+  const d = Math.round((day0(t) - day0(Date.now())) / D);
+  if (d < 0) return { txt: `${-d} day${d === -1 ? "" : "s"} overdue`, late: true };
+  if (d === 0) return { txt: "Due today", late: false };
+  if (d === 1) return { txt: "Due tomorrow", late: false };
+  return { txt: "Due " + fmtDay(t), late: false };
+}
+const CH = { email: "Email", linkedin: "LinkedIn", call: "Call" };
+function emailBody(a, i) {
+  const s = a.brief.sequence[i];
+  if (i !== 0 || a.variant !== "B" || s.channel !== "email") return s.body;
+  const parts = s.body.split(/\n\s*\n/);
+  if (parts.length >= 3) parts[1] = S.profile.templateOpener || parts[1];
+  return parts.join("\n\n");
+}
+
+/* ---------- views ---------- */
+const NAV = [["overview", "Overview"], ["discover", "Discover leads"], ["accounts", "Accounts"], ["contacts", "Contacts"], ["sequences", "Sequences"], ["pipeline", "Pipeline"], ["analytics", "Analytics"], ["usage", "AI usage & ROI"], ["evaluation", "Evaluation"], ["playbook", "Playbooks"], ["integrations", "Integrations"], ["settings", "Settings"]];
+const VIEWS = () => ({ overview: vOverview, discover: vDiscover, accounts: vAccounts, contacts: vContacts, sequences: vSequences, pipeline: vPipeline, analytics: vAnalytics, usage: vUsage, evaluation: vEvaluation, playbook: vPlaybook, integrations: vIntegrations, settings: vSettings, import: vImport, new: vNew, login: vLogin });
+function vNav() {
+  const r = S.route.v === "account" || S.route.v === "new" || S.route.v === "import" ? "accounts" : S.route.v;
+  const n = all().length;
+  $("#nav").innerHTML = NAV.map(([k, label]) => `<a href="#${k}" ${r === k ? 'aria-current="page"' : ""}>${IC[k] || IC.accounts}${label}${k === "accounts" ? `<span class="ct">${n}</span>` : ""}</a>`).join("")
+    + (S.demoMode ? '<span class="chip news" style="margin:8px 6px 0">Demo mode</span>' : "");
+}
+
+function sampleBanner() {
+  return showSamples() ? `<div class="banner"><span>Sample accounts, all fictional, so you can see how it works. They go away when you add your first real account.</span><button class="btn sec sm" data-act="hideSamples">Hide samples</button></div>` : "";
+}
+
+function vNew() {
+  const live = S.mode !== "static";
+  const intro = S.mode === "server" ? "Give it a company and a website. It reads their site, checks recent news, and builds the plan. Takes about a minute."
+    : S.mode === "claude" ? "This version can't browse the web, so paste what you know: their events page, a recent post, notes from a call. More material, better plan."
+    : "Research is off in this copy of the page. Open it in Claude, or deploy it with an API key, to build real plans.";
+  return `<div class="crumb"><a href="#accounts">Accounts</a> / New</div>
+  <div class="top"><div><h1>New account</h1><p class="lede">${intro}</p></div></div>
+  <form id="newForm" class="panel" style="max-width:760px" autocomplete="off">
+    <div class="g2"><div class="f"><label for="n-company">Company</label><input id="n-company" required placeholder="Golden Orchid Banquet Hall"></div>
+    <div class="f"><label for="n-website">Website</label><input id="n-website" inputmode="url" placeholder="goldenorchid.com"></div></div>
+    <div class="g3"><div class="f"><label for="n-name">Contact</label><input id="n-name" placeholder="Grace Lin"></div>
+    <div class="f"><label for="n-title">Title</label><input id="n-title" placeholder="Banquet manager"></div>
+    <div class="f"><label for="n-email">Email</label><input id="n-email" type="email" placeholder="Optional"></div></div>
+    <div class="f"><label for="n-notes">What you already know</label><textarea id="n-notes" rows="6" placeholder="Paste their events page, a LinkedIn post, a review, notes from a call."></textarea>
+    <p class="hint">${S.mode === "claude" ? "Treated as fact. Leave it empty and the plan will be a guess, marked as one." : "Optional. Treated as fact."}</p></div>
+    <div class="row"><button class="btn" type="submit" ${live ? "" : "disabled"}>Build account plan</button><button class="btn sec" type="button" data-act="saveOnly">Save without a plan</button></div>
+    <p class="err" id="newErr"></p>
+  </form>`;
+}
+
+S.pipeF = { view: "board", owner: "All", campaign: "All" };
+function vPipeline() {
+  const pf = S.pipeF;
+  const list = all().filter((a) => (pf.owner === "All" || (a.owner || "") === pf.owner) && (pf.campaign === "All" || (a.campaign || "") === pf.campaign));
+  const owners = [...new Set(all().map((a) => a.owner).filter(Boolean))], camps = [...new Set(all().map((a) => a.campaign).filter(Boolean))];
+  const c = list.filter(contacted), r = list.filter(repliedOf), m = list.filter(meetingOf);
+  const pct = (x, y) => (y ? Math.round((x / y) * 100) : 0);
+  const vv = (v) => { const cc = c.filter((a) => a.variant === v); return { n: cc.length, r: cc.filter(repliedOf).length }; };
+  const A = vv("A"), B = vv("B");
+  const funnel = [["Accounts", list.length], ["Plan built", list.filter((a) => a.brief).length], ["Contacted", c.length], ["Replied", r.length], ["Meeting", m.length]];
+  const max = Math.max(1, list.length);
+  return `${sampleBanner()}<div class="top"><div><h1>Pipeline</h1><p class="lede">Where every account stands, and whether personal first lines are earning their time.</p></div></div>
+  <div class="kpis"><div class="kpi"><b>${list.length}</b><span>Accounts</span></div><div class="kpi"><b>${c.length}</b><span>Contacted</span></div><div class="kpi"><b>${r.length}</b><span>Replied</span></div><div class="kpi"><b>${pct(r.length, c.length)}%</b><span>Reply rate</span></div><div class="kpi"><b>${m.length}</b><span>Meetings</span></div></div>
+  <div class="two">
+    <div class="panel"><h2>Reply rate by first line</h2>
+      ${[["A, personal", A, ""], ["B, template", B, "b"]].map(([l, v, cls]) => `<div class="hbar"><span>${l}</span><span class="tr"><i class="${cls}" style="width:${pct(v.r, v.n)}%"></i></span><span class="v">${pct(v.r, v.n)}% <span class="muted">(${v.r}/${v.n})</span></span></div>`).join("")}
+      <p class="hint">${Math.min(A.n, B.n) < 30 ? `Too early to call. Wait for about 30 sends on each side; you have ${A.n} and ${B.n}.` : pct(A.r, A.n) > pct(B.r, B.n) ? "Personal first lines are ahead." : "Template lines are holding up. Personalization may not be worth the time here."}</p></div>
+    <div class="panel"><h2>From list to meeting</h2>${funnel.map(([l, v]) => `<div class="hbar"><span>${l}</span><span class="tr"><i style="width:${(v / max) * 100}%"></i></span><span class="v">${v}</span></div>`).join("")}
+      <p class="hint">Meetings per account contacted: ${pct(m.length, c.length)}%.</p></div>
+  </div>
+  <div class="top" style="margin-bottom:8px"><h2 style="margin:0">${pf.view === "board" ? "Board" : "Table"}</h2><div class="row"><select id="pipeOwner" aria-label="Owner" style="width:auto">${["All"].concat(owners).map((o) => `<option ${pf.owner === o ? "selected" : ""}>${o === "All" ? "All owners" : esc(o)}</option>`).join("")}</select><select id="pipeCamp" aria-label="Campaign" style="width:auto">${["All"].concat(camps).map((o) => `<option ${pf.campaign === o ? "selected" : ""} value="${esc(o)}">${o === "All" ? "All campaigns" : esc(o)}</option>`).join("")}</select><div class="seg" role="group" aria-label="View"><button type="button" data-act="pipeView" data-v="board" aria-pressed="${pf.view === "board"}">Board</button><button type="button" data-act="pipeView" data-v="table" aria-pressed="${pf.view === "table"}">Table</button></div></div></div>
+  ${pf.view === "table" ? `<div class="scroll"><table class="stack"><thead><tr><th>Account</th><th>Stage</th><th>Since</th><th>Owner</th><th>Campaign</th><th>Fit</th><th>Next action</th></tr></thead><tbody>${list.slice().sort((x, y) => STAGES.indexOf(x.stage) - STAGES.indexOf(y.stage)).map((a) => { const h = (a.stageHistory || []).slice(-1)[0], n = nextTouch(a), t = (a.tasks || []).filter((x) => !x.doneAt).sort((x, y) => (x.due || 9e15) - (y.due || 9e15))[0]; return `<tr data-open="${a.id}" tabindex="0"><td data-l="Account"><b>${esc(a.company)}</b></td><td data-l="Stage"><span class="${stageCls(a.stage)}">${esc(a.stage)}</span></td><td data-l="Since">${h ? esc(new Date(h.at).toLocaleDateString()) : "–"}</td><td data-l="Owner">${esc(a.owner || "–")}</td><td data-l="Campaign">${esc(a.campaign || "–")}</td><td data-l="Fit">${fitOf(a) ?? "–"}</td><td data-l="Next action">${n ? `${esc(CH[n.step.channel])}, ${esc(dueText(n.due).txt.toLowerCase())}` : t ? esc(t.title) : ""}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="hint" style="margin:0 0 12px">Drag a card to change its stage, or open it.</p>
+  <div class="board">${STAGES.map((s) => { const items = list.filter((a) => a.stage === s).sort((x, y) => (fitOf(y) ?? 0) - (fitOf(x) ?? 0)); return `<section class="colm" data-stage="${esc(s)}"><h3>${esc(s)} <span>${items.length}</span></h3>${items.map((a) => { const f = fitOf(a), n = nextTouch(a); return `<div class="card" role="button" tabindex="0" draggable="true" data-open="${a.id}" data-drag="${a.id}"><b><span>${esc(a.company)}</span><span>${f ?? "–"}</span></b><small>${n ? `${CH[n.step.channel]}, ${dueText(n.due).txt.toLowerCase()}` : esc(a.contactName || (a.light && a.light.target_title) || "")}</small></div>`; }).join("")}</section>`; }).join("")}</div>`}`;
+}
+
+const FIELDS = [
+  ["company", "Company", /^(company|company name|account|account name|organization|organisation|business|name of company)$/i],
+  ["website", "Website", /(website|domain|url)/i],
+  ["first", "First name", /^(first name|first|firstname|contact first name)$/i],
+  ["last", "Last name", /^(last name|last|lastname|contact last name)$/i],
+  ["title", "Title", /(^title$|job title|position|role)/i],
+  ["email", "Email", /e-?mail/i],
+  ["notes", "Notes", /(notes|description|keywords|industry|about)/i],
+];
+function vImport() {
+  const I = S.imp, has = I.rows.length > 0;
+  const res = I.results;
+  const ok = res.filter((r) => r.status === "scored"), bad = res.filter((r) => r.status !== "scored");
+  const ST = { scored: "", missing: "Skipped by the model", failed: "Failed", not_run: "Not run" };
+  return `<div class="top"><div><h1>Import a list</h1><p class="lede">Drop a CSV from Apollo, Sales Navigator or HubSpot. Each row is checked against your ICP criteria and gets a first line when there's a stated fact to base it on. Add the good ones to Accounts and research the best.</p></div></div>
+  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose a CSV file">${IC.import}<div style="margin-top:6px"><b>Drop a CSV here</b> or click to choose one</div><div class="hint">A company column is required. Website, name, title and notes make the assessment better.</div></div>
+  <input type="file" id="file" accept=".csv,text/csv" hidden>
+  <div class="row" style="margin-top:10px"><button class="btn sec sm" data-act="sampleCsv">Try a sample list</button><span class="hint" style="margin:0">Five fictional venues.</span></div>
+  ${has ? `<div class="panel" style="margin-top:20px"><h2>${I.rows.length} rows found. Check the columns.</h2>
+    <div class="maps">${FIELDS.map(([k, label]) => `<div><label for="m-${k}">${label}</label><select id="m-${k}" data-map="${k}"><option value="-1">Not in file</option>${I.headers.map((h, i) => `<option value="${i}" ${I.map[k] === i ? "selected" : ""}>${esc(h)}</option>`).join("")}</select></div>`).join("")}</div>
+    <div class="row"><button class="btn" data-act="runImport" ${I.running || S.mode === "static" ? "disabled" : ""}>Score ${I.rows.length} rows</button>${I.running ? '<button class="btn sec" data-act="stopImport">Stop</button>' : ""}${bad.length && !I.running ? `<button class="btn sec" data-act="retryImport">Retry ${bad.length} unscored row${bad.length === 1 ? "" : "s"}</button>` : ""}${S.mode === "static" ? '<span class="hint" style="margin:0">Scoring needs Claude. Open this page in Claude or deploy it with a key.</span>' : ""}</div>
+    <div class="prog" aria-hidden="true"><i id="impBar" style="width:${I.rows.length ? (res.length / I.rows.length) * 100 : 0}%"></i></div><p class="hint" id="impStatus">${esc(I.status || "")}</p></div>` : ""}
+  ${res.length ? `<div style="margin-top:24px"><div class="top" style="margin-bottom:10px"><h2 style="margin:0">Results: ${ok.length} scored${bad.length ? `, ${bad.length} not scored` : ""}</h2><div class="row">
+    <label for="minTier" style="margin:0">Add</label><select id="minTier" style="width:auto"><option value="A">Fit 75+ only</option><option value="B" selected>Fit 50+</option><option value="All">All scored rows</option></select>
+    <label class="tog" style="min-height:40px;padding:6px 10px"><input type="checkbox" id="abSplit" checked>Split A/B</label>
+    <button class="btn" data-act="addImported" ${ok.length ? "" : "disabled"}>Add to Accounts</button></div></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Company</th><th>Fit</th><th>Intent</th><th>Evidence</th><th>Next</th><th>First line</th></tr></thead><tbody>${res.slice().sort((x, y) => (y.fit_score ?? -1) - (x.fit_score ?? -1)).map((r) => `<tr><td><div class="acct">${mono(r.company, 32)}<div><b>${esc(r.company)}</b><small>${esc(r.one_liner || "")}</small></div></div></td>
+      ${r.status === "scored" ? `<td data-l="Fit"><span class="fitc">${r.fit_score ?? "–"} ${tierChip(r.fit_score)}</span></td><td data-l="Intent">${r.intent ?? "–"}</td><td data-l="Evidence">${r.coverage ?? "–"}</td><td data-l="Next">${esc((RECS[r.recommendation] || {}).label || "")}</td>
+      <td data-l="First line" style="max-width:46ch">${r.opener ? esc(r.opener) : '<span class="unk">No supported first line</span>'}<small class="muted" style="display:block">${r.pain_hypothesis ? "Hypothesis: " + esc(r.pain_hypothesis) : ""}</small></td>`
+      : `<td colspan="5" data-l="Status"><span class="chip" style="color:var(--red)">${ST[r.status] || r.status}</span> <span class="muted">${esc(r.error || "")}</span></td>`}</tr>`).join("")}</tbody></table></div></div>` : ""}`;
+}
+
+/* ---------- render ---------- */
+function render() {
+  vNav();
+  const r = S.route;
+  let html;
+  if (S.auth && S.auth.loading && S.store !== "server") html = `<div class="working"><div class="spin" aria-hidden="true"></div><div><b>Loading your workspace…</b></div></div>`;
+  else if (S.auth && S.auth.needed && !S.demoMode) html = vLogin();
+  else html = r.v === "account" ? vAccount(byId(r.id)) : (VIEWS()[r.v] || vOverview)();
+  $("#main").innerHTML = html;
+  document.title = r.v === "account" && byId(r.id) ? `${byId(r.id).company} · Prospect Brief` : "Prospect Brief";
+}
+
+/* ---------- text export ---------- */
+const csvCell = csvSafe;
+async function saveFile(filename, data) {
+  const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
+  if (dl) { try { await dl.save({ filename, data }); } catch (_) { toast("Download was cancelled"); } return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], { type: "text/csv" })); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+}
+/* ---------- Claude calls ---------- */
+const ERR = { not_granted: "Claude access wasn't allowed for this page.", rate_limited: "Claude is busy or you've hit a usage limit. Try again in a minute.", session_expired: "Sign in to Claude again, then retry.", sampling_disabled: "Claude isn't available on this account.", invalid_json: "The answer came back garbled. Try again.", refused: "Claude declined this one. Try different notes.", cancelled: "Stopped.", access: "Access code missing or wrong. Add it in Playbook." };
+const errText = (e) => (e && e.name === "AbortError" ? ERR.cancelled : ERR[e && e.code] || (e && e.message) || "Something went wrong. Try again.");
+async function callServer(path, body, signal) {
+  if (S.demoMode && !/discover|contacts/.test(path)) throw { code: "demo_only", message: "The demo doesn't make paid calls. Sign in to use this." };
+  const r = await fetch(path, { method: "POST", signal, credentials: "same-origin", headers: Object.assign({ "content-type": "application/json", "x-access-code": access(), "x-pb-client": "1" }, S.auth && S.auth.ws ? { "x-workspace-id": S.auth.ws } : {}), body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw { code: r.status === 401 ? "access" : j.code || "server", message: j.error || `Server error ${r.status}`, retryAfter: j.retryAfter || null, status: r.status };
+  return j;
+}
+/*__ACCOUNT_JS__*/
+
+/* ---------- research queue: one account at a time ---------- */
+const Q = { list: [], running: false };
+function queueResearch(list) {
+  for (const a of list) if (a && !a.sample && !Q.list.includes(a) && !S.busy[a.id]) { a.researchState = "queued"; delete a.error; Q.list.push(a); persist(a); }
+  pump();
+  if (S.route.v === "accounts") render();
+}
+async function pump() {
+  if (Q.running) return;
+  Q.running = true;
+  while (Q.list.length) {
+    const a = Q.list.shift();
+    a.researchState = "running";
+    await research(a);
+    a.researchState = a.error ? "failed" : "done";
+    persist(a);
+    if (S.route.v === "accounts") render();
+    if (a.errorCode && STOP_CODES.has(a.errorCode)) { for (const r of Q.list) { r.researchState = "failed"; r.error = a.error; persist(r); } Q.list = []; }
+  }
+  Q.running = false;
+}
+
+/* ---------- import ---------- */
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(cell); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim()));
+}
+function loadCSV(text) {
+  const rows = parseCSV(String(text).replace(/^﻿/, ""));
+  if (rows.length < 2) { toast("That file has no rows under the header"); return; }
+  const headers = rows[0].map((h) => h.trim());
+  const map = {};
+  for (const [k, , re] of FIELDS) map[k] = headers.findIndex((h) => re.test(h));
+  S.imp = { headers, rows: rows.slice(1, 501), map, results: [], running: false, ctl: null, status: rows.length > 501 ? "Only the first 500 rows are used." : map.company < 0 ? "Pick the column that holds the company name." : "" };
+  render();
+}
+const SAMPLE_CSV = `Company,Website,First Name,Last Name,Title,Email,Notes
+Golden Orchid Banquet Hall,goldenorchid.example.com,Grace,Lin,Banquet Manager,grace@goldenorchid.example.com,Cantonese banquet restaurant; weddings up to 420 guests
+Bayview Garden Estate,bayviewgarden.example.com,Marco,Ruiz,Venue Director,,Outdoor wedding venue; seated dinners for 150
+Lotus Events & Planning,lotusevents.example.com,Jenny,Wu,Lead Planner,,Planner for Chinese-American weddings in the South Bay
+Peninsula Grand Hotel,peninsulagrand.example.com,Daniel,Ortiz,Catering Sales Manager,,Hotel ballroom for 600; corporate and weddings
+Sunrise Pho Cafe,sunrisepho.example.com,Kim,Tran,Owner,,Counter-service noodle shop; no event space`;
+function impRows() {
+  const m = S.imp.map, g = (r, k) => (m[k] >= 0 ? String(r[m[k]] || "").trim() : "");
+  return S.imp.rows.map((r, i) => ({ row_id: String(i + 1), company: g(r, "company"), website: g(r, "website"), contact: [g(r, "first"), g(r, "last")].filter(Boolean).join(" "), title: g(r, "title"), email: g(r, "email"), notes: g(r, "notes").slice(0, 400) })).filter((r) => r.company);
+}
+const STOP_CODES = new Set(["access", "demo_only", "server_misconfigured", "quota_exceeded", "provider_auth", "rate_limited", "not_granted", "sampling_disabled", "session_expired"]);
+async function runImport(retryOnly = false) {
+  const I = S.imp;
+  if (!(I.map.company >= 0)) { I.status = "Pick the column that holds the company name."; return render(); }
+  const all = impRows();
+  const keep = retryOnly ? I.results.filter((r) => r.status === "scored") : [];
+  const todo = retryOnly ? all.filter((r) => !keep.some((k) => k.row_id === r.row_id)) : all;
+  const size = S.mode === "server" ? 5 : 8, pb = PB();
+  I.ctl = new AbortController(); I.running = true; I.results = keep; I.status = ""; render();
+  let stopped = null;
+  for (let i = 0; i < todo.length; i += size) {
+    const chunk = todo.slice(i, i + size);
+    if (stopped) { for (const r of chunk) I.results.push(Object.assign({}, r, { status: "not_run", error: stopped })); continue; }
+    I.status = `Scoring rows ${i + 1} to ${i + chunk.length} of ${todo.length}`; const st = $("#impStatus"); if (st) st.textContent = I.status;
+    try {
+      let results;
+      if (S.mode === "claude") {
+        const out = await S.sample.json(buildBatchPrompt(pb, chunk), { signal: I.ctl.signal, cache: false });
+        results = (Array.isArray(out) ? out : []).filter((o) => o && chunk.some((r) => r.row_id === String(o.row_id))).map((o) => scoreBatchItem(o, pb, o.row_id));
+      } else results = (await callServer("api/batch", { profile: pb, rows: chunk }, I.ctl.signal)).results || [];
+      const got = new Map(results.map((o) => [String(o.row_id), o]));
+      for (const r of chunk) { const o = got.get(r.row_id); I.results.push(o ? Object.assign({}, r, o, { status: "scored" }) : Object.assign({}, r, { status: "missing", error: "The model skipped this row." })); }
+    } catch (e) {
+      const msg = errText(e);
+      for (const r of chunk) I.results.push(Object.assign({}, r, { status: "failed", error: msg }));
+      if ((e && e.name === "AbortError") || STOP_CODES.has(e && e.code)) stopped = msg;
+    }
+    const bar = $("#impBar"); if (bar) bar.style.width = `${(I.results.length / all.length) * 100}%`;
+  }
+  const ok = I.results.filter((r) => r.status === "scored").length;
+  I.status = ok === all.length ? `Done. ${ok} rows scored.` : `${ok} of ${all.length} rows scored. ${stopped ? "Stopped: " + stopped : "Retry the rest when ready."}`;
+  I.running = false; render();
+}
+function addImported() {
+  const min = $("#minTier").value, split = $("#abSplit").checked;
+  const have = new Set(all().map((a) => normalizeDomain(a.website)).filter(Boolean));
+  const pick = S.imp.results.filter((r) => r.status === "scored" && (min === "All" || (min === "B" ? (r.fit_score ?? -1) >= 50 : (r.fit_score ?? -1) >= 75))).filter((r) => { const d = normalizeDomain(r.website); if (d && have.has(d)) return false; if (d) have.add(d); return true; });
+  for (const r of pick) addAccount({ demo: Boolean(S.imp.demo), company: r.company, website: r.website, contactName: r.contact, contactTitle: r.title, contactEmail: r.email, notes: r.notes, playbookId: PB().id, variant: split ? (hash32(r.company + r.website) % 2 ? "A" : "B") : "A", light: { fit_score: r.fit_score, tier: r.tier, intent: r.intent, coverage: r.coverage, recommendation: r.recommendation, assessments: r.assessments, signals: r.signals, one_liner: r.one_liner, pain_hypothesis: r.pain_hypothesis, target_title: r.target_title, opener: r.opener, subject: r.subject, scoredAt: Date.now(), criteriaSig: criteriaSignature(PB().criteria) } });
+  toast(`${pick.length} account${pick.length === 1 ? "" : "s"} added`);
+  go("accounts");
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", async (e) => {
+  const cp = e.target.closest("[data-copy]");
+  if (cp) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(cp.dataset.copy); ok = true; } catch (_) {
+      try { const t = document.createElement("textarea"); t.value = cp.dataset.copy; t.style.cssText = "position:fixed;opacity:0"; document.body.appendChild(t); t.select(); ok = document.execCommand("copy"); t.remove(); } catch (_) {}
+    }
+    toast(ok ? "Copied" : "Couldn't copy. Select the text instead.");
+    return;
+  }
+  const open = e.target.closest("[data-open]");
+  const act = e.target.closest("[data-act]");
+  if (open && !act && !e.target.closest("input,label,select")) { go("acct-" + open.dataset.open); return; }
+  if (!act) return;
+  const k = act.dataset.act, a = S.route.v === "account" ? byId(S.route.id) : null;
+  if (k === "hideSamples") { S.prefs.hideSamples = true; savePrefs(); render(); }
+  else if (k === "pipeView") { S.pipeF.view = act.dataset.v; render(); }
+  else if (k === "markReviewed") { const x = byId(S.route.id); if (x) { x.reviewRequired = false; x.reviewedAt = Date.now(); persist(x); render(); } }
+  else if (k === "resumeQueue") { const list = all().filter((x) => ["queued", "running"].includes(x.researchState) && !Q.list.includes(x)); for (const x of list) x.researchState = null; queueResearch(list); }
+  else if (k === "dropQueue") { for (const x of all().filter((y) => ["queued", "running"].includes(y.researchState) && !Q.list.includes(y))) { x.researchState = null; persist(x); } render(); }
+  else if (k === "tier") { S.filt.tier = act.dataset.v; render(); }
+  else if (k === "exportAccounts") exportAccounts();
+  else if (k === "researchSel") { const list = [...S.sel].map(byId).filter(Boolean); S.sel.clear(); queueResearch(list); toast(`Researching ${list.length} account${list.length === 1 ? "" : "s"}, one at a time`); }
+  else if (k === "retryFailed") queueResearch(all().filter((x) => x.researchState === "failed"));
+  else if (k === "clearSel") { S.sel.clear(); render(); }
+  else if (k === "findPeople") { S.ct.acct = act.dataset.id; const p = (pbOf(byId(act.dataset.id)).personas || []); S.ct.titles = p.map((x) => x.title).join(", "); }
+  else if (k === "saveOnly") { const v = newVals(); if (!v) return; const na = addAccount(v); go("acct-" + na.id); }
+  else if (k === "research") { const t = byId(act.dataset.id); if (t && !t.sample && S.mode !== "static") research(t); }
+  else if (k === "stop") { const s = S.busy[act.dataset.id]; if (s) s.ctl.abort(); }
+  else if (k === "variant" && a) { a.variant = act.dataset.v; persist(a); render(); }
+  else if (k === "startSeq" && a) { a.seqStart = day0(Date.now()); a.done = {}; if (["New", "Researched"].includes(a.stage)) a.stage = "In sequence"; persist(a); render(); }
+  else if (k === "resetSeq" && a) { a.seqStart = null; a.done = {}; if (a.stage === "In sequence") a.stage = "Researched"; persist(a); render(); }
+  else if (k === "done" && a) { const i = act.dataset.i; a.done = Object.assign({}, a.done); if (a.done[i]) delete a.done[i]; else a.done[i] = Date.now(); persist(a); render(); }
+  else if (k === "askDelete" && a) { $("#delWrap").innerHTML = `<span class="confirm">Delete ${esc(a.company)} for good? <button class="btn danger sm" data-act="delete">Delete</button><button class="btn sec sm" data-act="cancelDelete">Keep</button></span>`; }
+  else if (k === "cancelDelete") render();
+  else if (k === "delete" && a) { S.accounts = S.accounts.filter((x) => x.id !== a.id); unpersist(a.id); toast("Deleted"); go("accounts"); }
+  else if (k === "sampleCsv") loadCSV(SAMPLE_CSV);
+  else if (k === "runImport") runImport();
+  else if (k === "retryImport") runImport(true);
+  else if (k === "stopImport") S.imp.ctl && S.imp.ctl.abort();
+  else if (k === "addImported") addImported();
+});
+document.addEventListener("keydown", (e) => {
+  const r = e.target.closest && e.target.closest("[data-open]");
+  if (r && e.key === "Enter") go("acct-" + r.dataset.open);
+  const d = e.target.closest && e.target.closest("#drop");
+  if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); $("#file").click(); }
+});
+let tTimer;
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.id === "q") { S.filt.q = t.value; $("#rows").innerHTML = rowsHtml(); return; }
+  if (t.id === "acc") { local.set("pb2.access", t.value); return; }
+  const a = S.route.v === "account" ? byId(S.route.id) : null;
+  if (a && t.dataset.field && t.type !== "checkbox" && t.tagName !== "SELECT") { a[t.dataset.field] = t.value; clearTimeout(tTimer); tTimer = setTimeout(() => persist(a), 600); }
+});
+document.addEventListener("change", (e) => {
+  const t = e.target, a = S.route.v === "account" ? byId(S.route.id) : null;
+  if (t.id === "stageF") { S.filt.stage = t.value === "All stages" ? "All" : t.value; $("#rows").innerHTML = rowsHtml(); }
+  else if (t.id === "recF") { S.filt.rec = t.value; $("#rows").innerHTML = rowsHtml(); }
+  else if (t.id === "pbF") { S.filt.pb = t.value; $("#rows").innerHTML = rowsHtml(); }
+  else if (t.id === "sortF") { S.filt.sort = t.value; S.pages.acct = 1; $("#rows").innerHTML = rowsHtml(); }
+  else if (t.id === "pipeOwner") { S.pipeF.owner = t.value; render(); }
+  else if (t.id === "pipeCamp") { S.pipeF.campaign = t.value; render(); }
+  else if (t.dataset.asel) { if (t.checked) S.sel.add(t.dataset.asel); else S.sel.delete(t.dataset.asel); render(); }
+  else if (a && t.dataset.field === "playbookId") { a.playbookId = t.value; persist(a); render(); }
+  else if (t.dataset.map) { S.imp.map[t.dataset.map] = Number(t.value); }
+  else if (t.id === "file" && t.files[0]) t.files[0].text().then(loadCSV);
+  else if (t.id === "minTier") { /* read when adding */ }
+  else if (a && t.dataset.field === "stage") { a.stage = t.value; if (t.value === "Replied") a.replied = true; if (t.value === "Meeting") { a.meeting = true; a.replied = true; } persist(a); render(); }
+  else if (a && (t.dataset.field === "replied" || t.dataset.field === "meeting")) {
+    a[t.dataset.field] = t.checked;
+    if (t.dataset.field === "meeting" && t.checked) { a.replied = true; a.stage = "Meeting"; }
+    else if (t.dataset.field === "replied" && t.checked && !["Meeting"].includes(a.stage)) a.stage = "Replied";
+    persist(a); render();
+  }
+});
+document.addEventListener("submit", (e) => {
+  if (e.target.id !== "newForm") return;
+  e.preventDefault();
+  const v = newVals(); if (!v) return;
+  const a = addAccount(v);
+  S.route = { v: "account", id: a.id, tab: "brief" };
+  location.hash = "acct-" + a.id;
+  research(a);
+});
+function newVals() {
+  const v = { company: $("#n-company").value.trim(), website: $("#n-website").value.trim(), contactName: $("#n-name").value.trim(), contactTitle: $("#n-title").value.trim(), contactEmail: $("#n-email").value.trim(), notes: $("#n-notes").value.trim() };
+  if (!v.company) { $("#newErr").textContent = "Add the company name."; $("#n-company").focus(); return null; }
+  return v;
+}
+// drag and drop: cards to columns; CSV onto the drop zone
+document.addEventListener("dragstart", (e) => { const c = e.target.closest && e.target.closest("[data-drag]"); if (c) e.dataTransfer.setData("text/plain", c.dataset.drag); });
+document.addEventListener("dragover", (e) => { const z = e.target.closest && (e.target.closest(".colm") || e.target.closest("#drop")); if (z) { e.preventDefault(); z.classList.add("over"); } });
+document.addEventListener("dragleave", (e) => { const z = e.target.closest && (e.target.closest(".colm") || e.target.closest("#drop")); if (z) z.classList.remove("over"); });
+document.addEventListener("drop", async (e) => {
+  const col = e.target.closest && e.target.closest(".colm"), dz = e.target.closest && e.target.closest("#drop");
+  if (dz) { e.preventDefault(); dz.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) loadCSV(await f.text()); return; }
+  if (!col) return;
+  e.preventDefault();
+  const a = byId(e.dataTransfer.getData("text/plain"));
+  if (a) { a.stage = col.dataset.stage; if (a.stage === "Replied") a.replied = true; if (a.stage === "Meeting") { a.meeting = true; a.replied = true; } persist(a); render(); }
+});
+document.addEventListener("click", (e) => { if (e.target.closest("#drop")) $("#file").click(); });
+
+/*__AUTH_JS__*/
+
+/*__DISCOVER_JS__*/
+
+/*__PLAYBOOKS_JS__*/
+
+/*__CONTACTS_JS__*/
+
+/*__OUTREACH_JS__*/
+
+/*__VIEWS_JS__*/
+
+/* ---------- start ---------- */
+function setEngine() {
+  $("#engDot").classList.toggle("on", S.mode !== "static");
+  $("#engText").textContent = S.server && S.server.demoOnly ? "Public demo: live features off" : S.server && S.server.misconfigured ? "Server setup incomplete" : S.mode === "server" ? "Research: site and news" : S.mode === "claude" ? "Research: from your notes" : "Demo: research is off";
+  $("#storeText").textContent = S.store === "db" ? "Saved to your Claude account" : "Saved in this browser";
+}
+const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r(null), ms))]);
+async function boot() {
+  S.route = parseHash();
+  render(); setEngine();
+  const use = (n) => (window.claude && window.claude.use ? within(window.claude.use(n).catch(() => null), 11000) : Promise.resolve(null));
+  const sp = use("sample"), dbp = use("db"), up = use("user");
+  if (/^https?:/.test(location.protocol)) {
+    try { const r = await within(fetch("api/health", { headers: { accept: "application/json" } }), 5000); if (r && r.ok) { const j = await r.json(); if (j && typeof j.ok === "boolean") { S.server = j; if (j.ok) S.mode = "server"; } } } catch (_) {}
+  }
+  S.healthDone = true;
+  if (S.server && S.server.auth && !S.demoMode) await initAuth();
+  if (S.mode !== "server") { const s = await sp; if (s) { S.sample = s; S.mode = "claude"; } }
+  setEngine(); render();
+  if (S.store === "server") return;
+  // Per-person storage on the viewer's Claude account, when available.
+  const [db, user] = await Promise.all([dbp, up]);
+  const id = user && user.id ? await user.id().catch(() => null) : null;
+  if (!db || !id) return;
+  try {
+    const base = db.doc(`data/users/${id}/profile`);
+    const [ps, qs] = await within(Promise.all([base.get(), base.collection("accounts").get()]), 10000) || [];
+    if (!qs) return;
+    S.db = db; S.uid = id; S.store = "db";
+    const pbs = await within(db.doc(`data/users/${id}/playbooks`).get(), 10000).catch(() => null);
+    if (pbs && pbs.exists && Array.isArray(pbs.data().list) && pbs.data().list.length) { S.playbooks = clone(pbs.data().list); S.activePb = pbs.data().active || S.playbooks[0].id; local.set("pb2.playbooks", S.playbooks); }
+    else if (ps && ps.exists && ps.data().profile) { S.playbooks = [seatwisePlaybook(Object.assign(clone(DEFAULT_PROFILE), ps.data().profile))].concat(S.playbooks.filter((p) => p.origin !== "example")); S.activePb = S.playbooks[0].id; savePlaybooks(true); }
+    else savePlaybooks(true);
+    const remote = qs.docs.map((d) => d.data()).filter(Boolean).map(clone);
+    if (remote.length) { S.accounts = remote.sort((x, y) => (y.created || 0) - (x.created || 0)); local.set("pb2.accounts", S.accounts); }
+    else for (const a of S.accounts) persist(a); // first visit with db: copy anything from this browser
+    setEngine(); render();
+  } catch (_) { /* stay on this browser's storage */ }
+}
+boot();
+}
+</script>
+</body>
+</html>

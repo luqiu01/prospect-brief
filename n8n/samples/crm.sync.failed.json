@@ -1,0 +1,9 @@
+{
+  "id": "evt_00000000-0000-4000-8000-000000000004",
+  "type": "crm.sync.failed",
+  "created": "2026-12-02T17:03:00.000Z",
+  "workspace": "<workspace uuid>",
+  "data": {
+    "error": "HubSpot rejected the token (401)."
+  }
+}

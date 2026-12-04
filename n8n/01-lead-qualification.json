@@ -1,0 +1,431 @@
+{
+  "name": "Prospect Brief: Automated Lead Qualification",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "prospect-brief-lead-form",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "f74c2198-a8e1-5ba9-9227-705574ab189e",
+      "name": "Lead form webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "ac846f6d-cd1c-54c0-8553-1e1db1476064",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Lead form token"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Data validation for a website form or other lead source.\nconst b = $input.first().json.body || {};\nconst errors = [];\nconst company = String(b.company || '').trim();\nlet website = String(b.website || '').trim().toLowerCase().replace(/^https?:\\/\\//, '').replace(/^www\\./, '').split(/[\\/?#]/)[0];\nconst email = String(b.email || '').trim();\nif (!company || company.length > 200) errors.push('company is required (max 200 characters)');\nif (website && !/^[a-z0-9-]+(\\.[a-z0-9-]+)+$/.test(website)) errors.push('website must be a domain like example.com');\nif (email && !/^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$/.test(email)) errors.push('email is not valid');\nif (!website && email && !/@(gmail|yahoo|outlook|hotmail|icloud|aol)\\./i.test(email)) website = email.split('@')[1].toLowerCase();\nreturn [{ json: { valid: errors.length === 0, errors, lead: { company, website, email, name: String(b.name || '').slice(0, 120), message: String(b.message || '').slice(0, 2000), source: String(b.source || 'website form').slice(0, 40) } } }];"
+      },
+      "id": "c2d06505-0130-5efd-95cc-5930698bcc3d",
+      "name": "Validate lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "cbc69783-c91d-5cb3-8b84-37c5dc47fc49",
+      "name": "Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { accepted: false, errors: $json.errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "76d116f1-b1c4-5fb7-92af-324e86c6b85f",
+      "name": "Reject (400)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { accepted: true } }}",
+        "options": {
+          "responseCode": 202
+        }
+      },
+      "id": "22e76b3e-3805-55e5-9716-5d1d5d096493",
+      "name": "Accept (202)",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://api.apollo.io/api/v1/organizations/enrich",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "domain",
+              "value": "={{ $('Validate lead').first().json.lead.website }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 20000
+        }
+      },
+      "id": "dd8cb4f2-a13d-53fe-beb6-acbce687d554",
+      "name": "Enrich company (Apollo)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Apollo API key (X-Api-Key)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Combine the lead with Apollo enrichment (if it returned anything) into a research request.\nconst lead = $('Validate lead').first().json.lead;\nconst org = ($input.first().json.body || $input.first().json).organization || null;\nconst notes = [];\nif (lead.message) notes.push('Form message: ' + lead.message);\nif (lead.name || lead.email) notes.push('Submitted by: ' + [lead.name, lead.email].filter(Boolean).join(', '));\nif (org) notes.push('Apollo enrichment: ' + [org.industry, org.estimated_num_employees ? org.estimated_num_employees + ' employees' : '', [org.city, org.state, org.country].filter(Boolean).join(', ')].filter(Boolean).join('; '));\nreturn [{ json: { request: { type: 'research.request', data: { company: lead.company, website: lead.website, notes: notes.join('\\n'), source: lead.source } } } }];"
+      },
+      "id": "c22da453-bcd6-54bb-b821-8ccbb89b88e7",
+      "name": "Build research request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Signs a request to Prospect Brief's inbound webhook. Needs PB_INBOUND_SECRET (the workspace's n8n secret,\n// or WEBHOOK_INBOUND_SECRET in single-user mode) and NODE_FUNCTION_ALLOW_BUILTIN=crypto.\nconst crypto = require('crypto');\nconst secret = $env.PB_INBOUND_SECRET;\nif (!secret) throw new Error('Set PB_INBOUND_SECRET in the n8n environment');\nreturn $input.all().map((item) => {\n  const body = JSON.stringify(item.json.request);\n  const ts = Math.floor(Date.now() / 1000);\n  const sig = crypto.createHmac('sha256', secret).update(ts + '.' + body).digest('hex');\n  return { json: { raw: body, signature: `t=${ts},v1=${sig}`, eventId: 'n8n_' + crypto.randomUUID(), request: item.json.request } };\n});"
+      },
+      "id": "917c70cd-26de-5716-b71d-7633c8d53811",
+      "name": "Sign research request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PB_BASE_URL }}/api/webhooks?inbound=1",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-pb-signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "x-pb-event-id",
+              "value": "={{ $json.eventId }}"
+            },
+            {
+              "name": "x-pb-workspace",
+              "value": "={{ $env.PB_WORKSPACE_ID }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}",
+        "options": {
+          "timeout": 95000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "099c7c47-08bf-5c96-8599-9f1236c6cc4b",
+      "name": "AI research + ICP scoring",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8506c7ae-9e54-5d51-b204-2cbbf2fe2c88",
+      "name": "Research ok?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#sales-leads"
+        },
+        "text": "=New lead researched: *{{ $json.body.scores ? $('Validate lead').first().json.lead.company : '' }}*\nICP fit {{ $json.body.scores.fit ?? 'insufficient evidence' }}, intent {{ $json.body.scores.intent }}, evidence coverage {{ $json.body.scores.coverage }}, recommendation: {{ $json.body.scores.recommendation }}.\n{{ $json.body.summary }}\nReview the claims and sources before acting: {{ $env.PB_BASE_URL }}/#acct-{{ $json.body.companyId }}",
+        "otherOptions": {}
+      },
+      "id": "71332b4c-7bd4-5724-8e38-1eec3cc8e35c",
+      "name": "Human review request",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -260
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#sales-leads"
+        },
+        "text": "=Research failed for {{ $('Validate lead').first().json.lead.company }}: {{ $json.body.error || $json.statusCode }}. Add it in Prospect Brief manually.",
+        "otherOptions": {}
+      },
+      "id": "7f898908-28d0-5df2-a5a1-00f11ea0426b",
+      "name": "Research failed alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        -60
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 1. Automated lead qualification\nForm \u2192 webhook (header token) \u2192 validation \u2192 Apollo enrichment (optional; failures continue) \u2192 Prospect Brief research and ICP scoring (signed inbound `research.request`; the result is saved on the account, marked for review) \u2192 Slack review request.\n\n**Credentials**: Header Auth `Lead form token` (your form sends it), Header Auth `Apollo API key` (name X-Api-Key), Slack.\n**Env**: PB_BASE_URL, PB_WORKSPACE_ID, PB_INBOUND_SECRET, NODE_FUNCTION_ALLOW_BUILTIN=crypto.\nSee n8n/README.md for testing.",
+        "height": 420,
+        "width": 440
+      },
+      "id": "d3976fcb-868b-5bcd-91f9-00f7e9f54d56",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "Lead form webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate lead": {
+      "main": [
+        [
+          {
+            "node": "Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid?": {
+      "main": [
+        [
+          {
+            "node": "Accept (202)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject (400)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accept (202)": {
+      "main": [
+        [
+          {
+            "node": "Enrich company (Apollo)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrich company (Apollo)": {
+      "main": [
+        [
+          {
+            "node": "Build research request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build research request": {
+      "main": [
+        [
+          {
+            "node": "Sign research request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign research request": {
+      "main": [
+        [
+          {
+            "node": "AI research + ICP scoring",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI research + ICP scoring": {
+      "main": [
+        [
+          {
+            "node": "Research ok?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Research ok?": {
+      "main": [
+        [
+          {
+            "node": "Human review request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Research failed alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

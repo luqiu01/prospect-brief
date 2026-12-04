@@ -1,0 +1,290 @@
+{
+  "name": "Prospect Brief: Weekly GTM Report",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "22598f96-b504-5252-a626-69c28ad63e2b",
+      "name": "Every Monday 8:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { request: { type: 'report.weekly', data: { days: 7 } } } }];"
+      },
+      "id": "b0311ed0-5b78-581b-89e0-9eadbabf6ea4",
+      "name": "Build report request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Signs a request to Prospect Brief's inbound webhook. Needs PB_INBOUND_SECRET (the workspace's n8n secret,\n// or WEBHOOK_INBOUND_SECRET in single-user mode) and NODE_FUNCTION_ALLOW_BUILTIN=crypto.\nconst crypto = require('crypto');\nconst secret = $env.PB_INBOUND_SECRET;\nif (!secret) throw new Error('Set PB_INBOUND_SECRET in the n8n environment');\nreturn $input.all().map((item) => {\n  const body = JSON.stringify(item.json.request);\n  const ts = Math.floor(Date.now() / 1000);\n  const sig = crypto.createHmac('sha256', secret).update(ts + '.' + body).digest('hex');\n  return { json: { raw: body, signature: `t=${ts},v1=${sig}`, eventId: 'n8n_' + crypto.randomUUID(), request: item.json.request } };\n});"
+      },
+      "id": "af787cd9-5d58-54d6-a1f5-58eec21690e6",
+      "name": "Sign report request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PB_BASE_URL }}/api/webhooks?inbound=1",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-pb-signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "x-pb-event-id",
+              "value": "={{ $json.eventId }}"
+            },
+            {
+              "name": "x-pb-workspace",
+              "value": "={{ $env.PB_WORKSPACE_ID }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}",
+        "options": {
+          "timeout": 30000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "6fe6a25a-9257-5853-87d6-3458117c9f0d",
+      "name": "Retrieve pipeline and activity data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calculate the report's numbers. Rates are null when nothing was sent, never 0%.\nconst r = $input.first().json.body;\nif (!r || r.status !== 'ok') throw new Error('Report fetch failed: ' + JSON.stringify(r));\nconst pct = (x) => x == null ? 'n/a' : (Math.round(x * 1000) / 10) + '%';\nconst metrics = {\n  period_days: r.period.days, new_accounts: r.newAccounts, total_accounts: r.pipeline.totalAccounts, qualified: r.pipeline.qualified,\n  touches_sent: r.lastPeriod.outreachVolume, accounts_contacted: r.lastPeriod.accountsContacted,\n  reply_rate: pct(r.lastPeriod.replyRate), meeting_rate: pct(r.lastPeriod.meetingRate),\n  meetings_total: r.pipeline.counts.meetings, opportunities_total: r.pipeline.counts.opportunities,\n  stage_conversion: r.pipeline.stageConversion.map(s => `${s.from}\u2192${s.to}: ${s.advanced}/${s.reached}`).join(', '),\n  ai_requests: r.usage.requests, ai_failed: r.usage.failed, tokens: r.usage.inputTokens + r.usage.outputTokens, apollo_credits_estimate: r.usage.apolloCreditsEst,\n};\nreturn [{ json: { metrics } }];"
+      },
+      "id": "5e41521c-2e45-580e-b333-c5b96518ab24",
+      "name": "Calculate metrics",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $env.PB_REPORT_MODEL, max_tokens: 700, messages: [{ role: 'user', content: 'Write a short weekly GTM update for a sales team in plain English: 4 to 6 sentences, then 3 bullet points of suggested focus for next week. Use only the numbers in this JSON. Do not invent numbers, names, causes or comparisons that are not in it. Say \"n/a\" rates mean nothing was sent.\\n\\n' + JSON.stringify($json.metrics) }] }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "51ed9f44-9326-5ba3-8e85-f5324ea99155",
+      "name": "Generate AI report draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "",
+          "name": "Anthropic API key (x-api-key)"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const m = $('Calculate metrics').first().json.metrics;\nconst ai = $input.first().json;\nconst draft = ai && ai.content && ai.content[0] && ai.content[0].text ? ai.content[0].text : '(AI draft unavailable this week.)';\nconst lines = Object.entries(m).map(([k, v]) => `\u2022 ${k.replace(/_/g, ' ')}: ${v}`);\nreturn [{ json: { text: `*Weekly GTM report \u2014 DRAFT written by AI from the numbers below. Check before forwarding.*\\n\\n${draft}\\n\\n*Numbers (from Prospect Brief's stored activity):*\\n${lines.join('\\n')}` } }];"
+      },
+      "id": "5c954a92-a8e4-581b-8e81-f151657e7ee4",
+      "name": "Assemble report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#gtm-weekly"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "f3f7994d-27c8-5331-8f49-7e523ab65346",
+      "name": "Send to authorized channel",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        0
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 3. Weekly GTM report\nSchedule \u2192 signed `report.weekly` (counts from stored activities) \u2192 metrics \u2192 Claude drafts a summary from those numbers only \u2192 Slack, with the raw numbers and a DRAFT label.\n\n**Credentials**: Header Auth `Anthropic API key` (name x-api-key), Slack (limit the channel to people allowed to see pipeline data).\n**Env**: PB_BASE_URL, PB_WORKSPACE_ID, PB_INBOUND_SECRET, PB_REPORT_MODEL (a model ID you verified), NODE_FUNCTION_ALLOW_BUILTIN=crypto.\nNeeds Supabase sign-in mode.",
+        "height": 420,
+        "width": 440
+      },
+      "id": "d3976fcb-868b-5bcd-91f9-00f7e9f54d56",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday 8:00": {
+      "main": [
+        [
+          {
+            "node": "Build report request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build report request": {
+      "main": [
+        [
+          {
+            "node": "Sign report request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign report request": {
+      "main": [
+        [
+          {
+            "node": "Retrieve pipeline and activity data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retrieve pipeline and activity data": {
+      "main": [
+        [
+          {
+            "node": "Calculate metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate metrics": {
+      "main": [
+        [
+          {
+            "node": "Generate AI report draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate AI report draft": {
+      "main": [
+        [
+          {
+            "node": "Assemble report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble report": {
+      "main": [
+        [
+          {
+            "node": "Send to authorized channel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

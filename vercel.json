@@ -1,0 +1,19 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "functions": {
+    "api/research.js": { "maxDuration": 90 },
+    "api/webhooks.js": { "maxDuration": 90 },
+    "api/batch.js": { "maxDuration": 60 },
+    "api/discover.js": { "maxDuration": 60 },
+    "api/playbook.js": { "maxDuration": 60 },
+    "api/outreach.js": { "maxDuration": 60 },
+    "api/integrations.js": { "maxDuration": 60 },
+    "api/contacts.js": { "maxDuration": 30 },
+    "api/hubspot.js": { "maxDuration": 60 },
+    "api/data.js": { "maxDuration": 30 },
+    "api/usage.js": { "maxDuration": 30 },
+    "api/auth.js": { "maxDuration": 15 },
+    "api/health.js": { "maxDuration": 10 }
+  }
+}

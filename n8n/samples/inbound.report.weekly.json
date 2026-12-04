@@ -1,0 +1,6 @@
+{
+  "type": "report.weekly",
+  "data": {
+    "days": 7
+  }
+}

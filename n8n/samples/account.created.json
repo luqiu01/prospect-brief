@@ -1,0 +1,11 @@
+{
+  "id": "evt_00000000-0000-4000-8000-000000000001",
+  "type": "account.created",
+  "created": "2026-12-02T17:00:00.000Z",
+  "workspace": "<workspace uuid>",
+  "data": {
+    "companyId": "acc_example",
+    "company": "Example Venue Co",
+    "domain": "example.com"
+  }
+}

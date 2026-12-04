@@ -1,0 +1,459 @@
+{
+  "name": "Prospect Brief: CRM Automation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "prospect-brief-qualified",
+        "responseMode": "onReceived",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "464c53fd-6fdc-595e-b8fb-08b1bdcaf127",
+      "name": "Qualified account webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "0e71f704-9e24-52a6-8814-dcfa5029821b"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Verifies the Prospect Brief signature: x-pb-signature = \"t=<unix>,v1=<hex HMAC-SHA256(secret, t + '.' + rawBody)>\".\n// Needs NODE_FUNCTION_ALLOW_BUILTIN=crypto and PB_WEBHOOK_SECRET (the endpoint's signing secret) in n8n's environment.\nconst crypto = require('crypto');\nconst secret = $env.PB_WEBHOOK_SECRET;\nif (!secret) throw new Error('Set PB_WEBHOOK_SECRET in the n8n environment');\nconst item = $input.first();\nconst headers = item.json.headers || {};\nlet raw;\ntry { raw = (await this.helpers.getBinaryDataBuffer(0, 'data')).toString('utf8'); } catch (e) { raw = JSON.stringify(item.json.body); }\nconst parts = Object.fromEntries(String(headers['x-pb-signature'] || '').split(',').map(p => p.trim().split('=')));\nconst ts = Number(parts.t);\nif (!ts || !parts.v1) throw new Error('Missing signature');\nif (Math.abs(Date.now() / 1000 - ts) > 300) throw new Error('Stale signature');\nconst expected = crypto.createHmac('sha256', secret).update(ts + '.' + raw).digest('hex');\nif (expected.length !== parts.v1.length || !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(parts.v1))) throw new Error('Bad signature');\nconst event = JSON.parse(raw);\n// Replay protection on the n8n side: remember event ids for 24 hours in workflow static data.\nconst seen = $getWorkflowStaticData('global');\nseen.ids = seen.ids || {};\nif (seen.ids[event.id]) return [];\nseen.ids[event.id] = Date.now();\nfor (const [k, t] of Object.entries(seen.ids)) if (Date.now() - t > 86400000) delete seen.ids[k];\nreturn [{ json: event }];"
+      },
+      "id": "dc9dee73-c827-5ca1-9bf7-030a5af4dc86",
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#revops-approvals"
+        },
+        "text": "=*Approve HubSpot sync?* {{ $json.data.company }} qualified (fit {{ $json.data.scores.fit }}, intent {{ $json.data.scores.intent }}).\nApprove: {{ $execution.resumeUrl }}?decision=approve&by={{ encodeURIComponent($env.PB_APPROVER_NAME || 'Slack approver') }}\nReject: {{ $execution.resumeUrl }}?decision=reject\nThe sync creates or updates the company and its contacts in HubSpot, matching by domain and email, and only fills empty fields.",
+        "otherOptions": {}
+      },
+      "id": "4bfe529d-46b9-51aa-acb7-acbbe64e4d79",
+      "name": "Ask for approval",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resume": "webhook",
+        "httpMethod": "GET",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 3,
+        "resumeUnit": "days",
+        "options": {}
+      },
+      "id": "554c7ba3-2344-5f11-8b47-c5f917a09f62",
+      "name": "Wait for decision",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        0
+      ],
+      "webhookId": "98f6cf7a-9414-538e-b96a-9aaa172c2847"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.query && $json.query.decision }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "82afdd5e-d79a-5d62-9a10-bacbe5fa295a",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "4b83d217-dada-563e-9798-4559120cf843",
+      "name": "Not approved",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ev = $('Verify signature').first().json;\nconst q = $input.first().json.query || {};\nreturn [{ json: { request: { type: 'crm.sync.request', data: { companyId: ev.data.companyId, domain: ev.data.domain, approvedBy: String(q.by || 'n8n approver').slice(0, 120) } } } }];"
+      },
+      "id": "fbe6986f-0ab2-5ac8-8fee-6e752c882151",
+      "name": "Build sync request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Signs a request to Prospect Brief's inbound webhook. Needs PB_INBOUND_SECRET (the workspace's n8n secret,\n// or WEBHOOK_INBOUND_SECRET in single-user mode) and NODE_FUNCTION_ALLOW_BUILTIN=crypto.\nconst crypto = require('crypto');\nconst secret = $env.PB_INBOUND_SECRET;\nif (!secret) throw new Error('Set PB_INBOUND_SECRET in the n8n environment');\nreturn $input.all().map((item) => {\n  const body = JSON.stringify(item.json.request);\n  const ts = Math.floor(Date.now() / 1000);\n  const sig = crypto.createHmac('sha256', secret).update(ts + '.' + body).digest('hex');\n  return { json: { raw: body, signature: `t=${ts},v1=${sig}`, eventId: 'n8n_' + crypto.randomUUID(), request: item.json.request } };\n});"
+      },
+      "id": "b89de22d-188b-5aa4-88d6-8e817f187477",
+      "name": "Sign sync request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.PB_BASE_URL }}/api/webhooks?inbound=1",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-pb-signature",
+              "value": "={{ $json.signature }}"
+            },
+            {
+              "name": "x-pb-event-id",
+              "value": "={{ $json.eventId }}"
+            },
+            {
+              "name": "x-pb-workspace",
+              "value": "={{ $env.PB_WORKSPACE_ID }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json.raw }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "neverError": true,
+              "fullResponse": true
+            }
+          }
+        }
+      },
+      "id": "51227e99-d136-5038-9e21-63176a46f908",
+      "name": "HubSpot sync via Prospect Brief",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose"
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "leftValue": "={{ $json.statusCode }}",
+              "rightValue": 200,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.body.status }}",
+              "rightValue": "failed",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "0805a24a-3550-5aad-8487-bf2c4f69910b",
+      "name": "Synced?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.hubapi.com/crm/v3/objects/tasks",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "hubspotAppToken",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ properties: { hs_task_subject: 'Follow up: ' + $json.body.company, hs_task_body: 'Qualified in Prospect Brief and synced after approval. Review the account brief before reaching out.', hs_timestamp: new Date(Date.now() + 86400000).toISOString(), hs_task_status: 'NOT_STARTED', hs_task_priority: 'HIGH' }, associations: $json.body.companyHubspotId ? [{ to: { id: $json.body.companyHubspotId }, types: [{ associationCategory: 'HUBSPOT_DEFINED', associationTypeId: 192 }] }] : [] }) }}",
+        "options": {}
+      },
+      "id": "acc3556e-8e60-53e6-858c-4103e56b6323",
+      "name": "Create follow-up task",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        -200
+      ],
+      "credentials": {
+        "hubspotAppToken": {
+          "id": "",
+          "name": "HubSpot private app"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#revops-approvals"
+        },
+        "text": "=HubSpot sync {{ $('HubSpot sync via Prospect Brief').first().json.body.status }} for {{ $('HubSpot sync via Prospect Brief').first().json.body.company }}: {{ JSON.stringify($('HubSpot sync via Prospect Brief').first().json.body.summary) }}. Follow-up task created. Full history: Prospect Brief > Integrations > Sync history.",
+        "otherOptions": {}
+      },
+      "id": "37fe0644-a3dc-524b-a8f1-19cd687ae570",
+      "name": "Log sync result",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        2200,
+        -200
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#revops-approvals"
+        },
+        "text": "=HubSpot sync failed: {{ $json.body.error || JSON.stringify($json.body.summary) }}. Retry from Prospect Brief > Integrations.",
+        "otherOptions": {}
+      },
+      "id": "9f70a3b7-2c5b-5fcf-bc2d-e99b0ea31ab9",
+      "name": "Sync failure alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.2,
+      "position": [
+        1980,
+        0
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 2. CRM automation\nPrevious step: subscribe this webhook to **lead.qualified** in Prospect Brief.\nQualified account \u2192 Slack approval (approve/reject links; anyone with the link can decide, so use a private channel) \u2192 signed `crm.sync.request` (Prospect Brief plans and applies the HubSpot sync, records it in Sync history with the approver) \u2192 follow-up task in HubSpot \u2192 Slack log.\n\n**Credentials**: Slack, HubSpot private app token (task scope).\n**Env**: PB_WEBHOOK_SECRET, PB_INBOUND_SECRET, PB_BASE_URL, PB_WORKSPACE_ID, PB_APPROVER_NAME (optional), NODE_FUNCTION_ALLOW_BUILTIN=crypto.\nNeeds Supabase sign-in mode with HubSpot connected for the workspace.",
+        "height": 420,
+        "width": 440
+      },
+      "id": "d3976fcb-868b-5bcd-91f9-00f7e9f54d56",
+      "name": "Setup notes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -460,
+        -320
+      ]
+    }
+  ],
+  "connections": {
+    "Qualified account webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Ask for approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask for approval": {
+      "main": [
+        [
+          {
+            "node": "Wait for decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for decision": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Build sync request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build sync request": {
+      "main": [
+        [
+          {
+            "node": "Sign sync request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sign sync request": {
+      "main": [
+        [
+          {
+            "node": "HubSpot sync via Prospect Brief",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HubSpot sync via Prospect Brief": {
+      "main": [
+        [
+          {
+            "node": "Synced?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synced?": {
+      "main": [
+        [
+          {
+            "node": "Create follow-up task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Sync failure alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create follow-up task": {
+      "main": [
+        [
+          {
+            "node": "Log sync result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

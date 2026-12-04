@@ -1,0 +1,16 @@
+{
+  "id": "evt_00000000-0000-4000-8000-000000000002",
+  "type": "research.completed",
+  "created": "2026-12-02T17:01:00.000Z",
+  "workspace": "<workspace uuid>",
+  "data": {
+    "company": "Example Venue Co",
+    "companyId": "acc_example",
+    "scores": {
+      "fit": 82,
+      "intent": 40,
+      "coverage": 66,
+      "recommendation": "prioritize"
+    }
+  }
+}
